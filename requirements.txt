@@ -1,0 +1,9 @@
+torch==2.8.0
+transformers==4.57.6
+datasets==3.6.0
+tokenizers==0.22.2
+safetensors==0.8.0
+numpy==2.4.6
+sentencepiece==0.2.3
+huggingface-hub==0.36.2
+pyarrow==26.0.1
