@@ -17,15 +17,15 @@ python -m pip install -r requirements.txt
 
 ## Prepare data
 
-[Download and prepare the data](DATA.md) with the Hugging Face CLI, then check a validation batch on CPU.
+Run one command to download the [T5-base tokenizer](https://huggingface.co/google-t5/t5-base) and your chosen dataset. Use the same `--corpus` value with `train.py`.
 
-Place the [T5-base tokenizer](https://huggingface.co/google-t5/t5-base/tree/a9723ea7f1b39c1eae772870f3b547bf6ef7e6c1) files (`config.json`, `spiece.model` and `tokenizer.json`) in `data/tokenizer/`. Use `--tokenizer` and `--data` to point to other local directories.
+```bash
+python download_data.py --corpus fineweb   # FineWeb-Edu, about 303 GB
+python download_data.py --corpus c4        # C4 English, about 26 GB
+python download_data.py --corpus local     # Tokenizer only, for your own data
+```
 
-| `--corpus` | Default `--data` | Files relative to the data directory |
-| --- | --- | --- |
-| `fineweb` | `data/fineweb` | [FineWeb-Edu](https://huggingface.co/datasets/HuggingFaceFW/fineweb_edu_100BT-shuffled/tree/be6b2a50d3a9c60d330c45384e80c7863cd3a25d/data) uses `data/train-00000-of-00100.parquet` through shard `00098` for training. Shard `00099` is held out before shuffling. |
-| `c4` | `data/c4` | [C4 English](https://huggingface.co/datasets/allenai/c4/tree/1588ec454efa1a09f29cd18ddd04fe05fc8653a2/en) uses `en/c4-train.00000-of-01024.json.gz` through shard `00079` and all eight `en/c4-validation.*.json.gz` files. |
-| `local` | `data/local` | Provide separate `train.parquet` and `validation.parquet` files with a nonempty `text` column. Keep the splits disjoint. |
+The [data loader](lrep/data.py) streams the `text` column from `data/<corpus>/` and tokenizes each example with `data/tokenizer/` at runtime. For [FineWeb-Edu](https://huggingface.co/datasets/HuggingFaceFW/fineweb_edu_100BT-shuffled), it reserves the last of 100 shards for validation before shuffling. For [C4](https://huggingface.co/datasets/allenai/c4), it uses the first 80 English training shards and all eight validation shards. To use other directories, pass the same `--data` and `--tokenizer` paths to the download and training scripts.
 
 ## Train
 
