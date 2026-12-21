@@ -1,207 +1,117 @@
-# LR-EPB
+# LR-EPB · Low-Rank Pretraining in PyTorch
 
-Training and measurement code for *When Is Low-Rank Pretraining Actually Efficient? A Resource-Aware Benchmark*.
+[*When Is Low-Rank Pretraining Actually Efficient? A Resource-Aware Benchmark*](https://openreview.net/forum?id=MFyJvvmUr8)
 
-[Install](#install) · [Prepare data](#prepare-data) · [Train](#train) · [Custom methods and datasets](#custom-methods-and-datasets) · [Measure efficiency](#measure-efficiency) · [Load and evaluate](#load-and-evaluate)
+**LR-EPB** is an open-source PyTorch framework for developing and benchmarking low-rank pretraining methods. It compares validation perplexity at matched token or FLOP budgets and measures both **training efficiency** and **inference efficiency**.
 
-## Install
+LR-EPB includes **10 low-rank methods** and **2 baselines** for Llama models with 60M, 130M, 350M or 1B parameters. You can [extend a built-in method or add your own](#add-your-own-method) and train on FineWeb-Edu, C4 or [your own data](#train-on-your-own-data).
 
-Run from the repository root on Linux with Python 3.11. GPU training uses BF16 and NCCL. For CPU training or tests, install the CPU build of PyTorch instead of the CUDA build.
+## 📖 Table of Contents
+
+- [Quick Start](#quick-start)
+- [Methods](#methods)
+- [Results](#results)
+- [Add your own method](#add-your-own-method)
+- [Train on your own data](#train-on-your-own-data)
+- [Tests and evaluation](#tests-and-evaluation)
+- [Citation](#citation)
+- [Acknowledgement](#acknowledgement)
+
+## Quick Start
 
 ```bash
-python3.11 -m venv .venv
-source .venv/bin/activate
+git clone https://github.com/HKBU-KAI-Lab/LR-EPB.git
+cd LR-EPB
+conda create -n lr-epb python=3.11 pip -y
+conda activate lr-epb
 python -m pip install torch==2.8.0 --index-url https://download.pytorch.org/whl/cu128
 python -m pip install -r requirements.txt
 ```
 
-## Prepare data
-
-Run one command to download the [T5-base tokenizer](https://huggingface.co/google-t5/t5-base) and your chosen dataset. Use the same `--corpus` value with `train.py`.
+Train a 60M Llama model with GaLore on FineWeb-Edu using one GPU.
 
 ```bash
-python download_data.py --corpus fineweb   # FineWeb-Edu, about 303 GB
-python download_data.py --corpus c4        # C4 English, about 26 GB
-python download_data.py --corpus local     # Tokenizer only, for your own data
+python download_data.py --corpus fineweb
+python train.py --corpus fineweb --method galore --size 60m --lr 0.01 --out runs/galore
 ```
 
-The [data loader](lrep/data.py) streams the `text` column from `data/<corpus>/` and tokenizes each example with `data/tokenizer/` at runtime. For [FineWeb-Edu](https://huggingface.co/datasets/HuggingFaceFW/fineweb_edu_100BT-shuffled), it reserves the last of 100 shards for validation before shuffling. For [C4](https://huggingface.co/datasets/allenai/c4), it uses the first 80 English training shards and all eight validation shards. To use other directories, pass the same `--data` and `--tokenizer` paths to the download and training scripts.
+For [C4 English](lrep/README.md#datasets), use `--corpus c4` in both commands.
 
-## Train
+## Methods
 
-After preparing FineWeb-Edu and the tokenizer, run the default 60M Full-size model on one GPU.
+We group the ten methods by where they use low rank.
 
-```bash
-python train.py
+- **Model weights** — Vanilla LR, [SLTrain](https://github.com/andyjm3/SLTrain), [CoLA](https://github.com/alvin-zyl/CoLA), [LORO](https://github.com/mzf666/LORO-main)
+- **Weight updates** — [ReLoRA](https://github.com/Guitaricet/relora)
+- **Optimizer state** — [GaLore](https://github.com/jiaweizzhao/GaLore), [GoLore](https://github.com/pkumelon/Golore), [Fira](https://github.com/xichen-fy/Fira), [Alice](https://arxiv.org/abs/2502.07752), [APOLLO](https://github.com/zhuhanqing/APOLLO)
+
+**Baselines** — Full-size (AdamW), [SinkGD](https://proceedings.neurips.cc/paper_files/paper/2025/hash/3d6235707dbc91acda049a0ccd641a7e-Abstract-Conference.html)
+
+| Where low rank enters | Weights | Gradients | Optimizer state | Activations | FLOPs/token | Checkpoint |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: |
+| Model weights | ↓ | ↓ | ↓ | =ᵃ | ↓ᵇ | Factorized |
+| Weight updates | ≈ | ↓ | ↓ | = | ≈ | Dense |
+| Optimizer state | = | = | ↓ | = | ≈ | Dense |
+| Full-size (baseline) | = | = | = | = | = | Dense |
+| SinkGD (baseline) | = | = | ∅ | = | ≈ | Dense |
+
+Relative to Full-size · ↓ Reduced · = Unchanged · ≈ Small overhead · ∅ No optimizer state for the target matrices
+
+ᵃ We extend CoLA-M’s [structure-aware activation checkpointing](benchmarks/README.md#activation-checkpointing) to Vanilla LR and LORO, reducing activation memory across all three fully factorized methods in LR-EPB.<br>
+ᵇ SLTrain increases FLOPs per token.
+
+## Results
+
+**Table 2.** Validation perplexity on FineWeb-Edu at matched token counts and matched training FLOPs. **Bold** marks the lowest value in each column.
+
+| Method | 60M<br>Tokens | 60M<br>FLOPs | 130M<br>Tokens | 130M<br>FLOPs | 350M<br>Tokens | 350M<br>FLOPs | 1B<br>Tokens | 1B<br>FLOPs |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Full-size | **21.70** | **21.70** | **16.97** | 16.97 | 13.15 | 13.15 | 11.66 | 11.66 |
+| SinkGD | 22.62 | 22.95 | 17.14 | 16.80 | **12.54** | **12.62** | **10.08** | **10.08**‡ |
+| GaLore | 26.90 | 27.08 | 18.56 | 18.32 | 14.72 | 14.95 | 11.94 | 11.84 |
+| GoLore | 25.57 | 25.42 | 18.63 | 18.21 | 15.05 | 15.53 | — | — |
+| Fira | 22.03 | 22.63 | 16.98 | **16.64** | 12.72 | 12.98 | 11.27 | 12.12 |
+| Alice | 23.66 | 24.05 | 17.53 | 17.41 | 12.98 | 13.11 | 11.14 | — |
+| APOLLO | 23.44 | 23.66 | 17.57 | 17.16 | 12.96 | 13.03 | 11.59 | — |
+| ReLoRA | 24.46 | 24.52 | 19.58 | 19.44 | 15.96 | 16.08 | — | — |
+| Vanilla LR | 31.09 | 29.18 | 22.42 | 21.81 | 21.02 | 17.99 | 16.33 | 16.23 |
+| SLTrain | 24.40 | 30.17 | 19.62 | 19.75 | 15.26 | 18.69 | — | — |
+| CoLA | 25.81 | 24.17 | 18.88 | 17.46 | 14.63 | 13.71 | 11.69 | 11.51 |
+| LORO | 24.50 | 24.56 | 22.81 | 18.09 | 17.03 | 13.71 | 11.54 | 10.33 |
+
+A dash indicates an unreported result. ‡ The 1B SinkGD run came within 0.1% of the FLOP budget, so both columns use the same run.
+
+Our model checkpoints are available at [LR-EPB checkpoints](https://drive.google.com/drive/folders/1qbl6HWhLRpda7W-bG5m7HIxb61qhNjkC).
+
+## Add your own method
+
+The [method guide](para_eff_pt/methods/README.md#add-your-own-method) uses Vanilla LR, ReLoRA and GaLore to show how to implement and benchmark a new method.
+
+## Train on your own data
+
+Follow the [custom data guide](lrep/README.md#custom-data) to prepare your training and validation sets and run a small experiment.
+
+## Tests and evaluation
+
+The [evaluation guide](benchmarks/README.md) covers validation perplexity, zero-shot accuracy and the cost of training and inference.
+
+- **Training efficiency** — We measure training FLOPs, throughput and peak GPU memory.
+- **Inference efficiency** — We measure time to first token and study how [V/O absorption](benchmarks/README.md#vo-absorption) affects decoding latency, KV cache size and peak memory during generation.
+
+## Citation
+
+If you find LR-EPB useful for your research, please cite our ICLR 2027 paper.
+
+```bibtex
+@inproceedings{yuan2027when,
+  title     = {When Is Low-Rank Pretraining Actually Efficient? A Resource-Aware Benchmark},
+  author    = {Yuan, Yifei and Mo, Zhanfeng and Zhao, Kangfei and Huang, Long-Kai},
+  booktitle = {The Fifteenth International Conference on Learning Representations},
+  year      = {2027},
+  url       = {https://openreview.net/forum?id=MFyJvvmUr8}
+}
 ```
 
-Choose a new `--out` directory for each run. The default is `runs/train`. All sizes and methods share the starting values below. To reproduce a specific experiment, pass its settings explicitly.
+## Acknowledgement
 
-| Option | Default |
-| --- | --- |
-| `--lr`, `--beta1`, `--beta2`, `--eps` | 0.003, 0.9, 0.95, 1e-6 |
-| `--weight-decay`, `--grad-clipping` | Both disabled |
-| `--rank` | 128 for projection and factorization methods |
-| `--batch-size`, `--total-batch-size`, `--max-length` | 8 sequences per device, 512 globally, up to 256 positions per sequence |
-| `--steps` | 10,000 updates |
-| `--target-pflops` with `--budget flops` | 1,000 cumulative PFLOPs |
-| `--profile-updates` | First 500 updates per training phase |
-
-If you specify `--gradient-accumulation` and omit `--total-batch-size`, the global batch is the product of process count, per-device batch size and accumulation steps.
-
-For multi-GPU training, `torchrun` sets the process count. This example uses four GPUs, 16 sequences per GPU and eight microbatches per update.
-
-```bash
-torchrun --standalone --nproc_per_node=4 train.py \
-  --size 350m --method galore --rank 128 \
-  --lr 0.01 --beta1 0.9 --beta2 0.95 \
-  --projection-scale 0.25 --update-proj-gap 200 \
-  --batch-size 16 --gradient-accumulation 8 \
-  --steps 10000 --out runs/galore-steps
-```
-
-To stop on cumulative compute, replace `--steps` with `--target-pflops`. One PFLOP is 10¹⁵ floating-point operations.
-
-```bash
-torchrun --standalone --nproc_per_node=4 train.py \
-  --size 350m --method galore --rank 128 \
-  --batch-size 16 --gradient-accumulation 8 \
-  --lr 0.01 --beta1 0.9 --beta2 0.95 \
-  --projection-scale 0.25 --update-proj-gap 200 \
-  --target-pflops 3000 --out runs/galore-compute
-
-python compare_ppl.py runs/galore-steps runs/galore-compute
-```
-
-The trainer stops at the requested budget or the last complete global batch in a single pass. Check `metrics.jsonl` for actual steps, input positions, validation perplexity and estimated cumulative FLOPs. The comparison script reads the two measured endpoints and reports whether each target was reached.
-
-## Custom methods and datasets
-
-### Train on your own data
-
-Use `--corpus local` with any directory containing `train.parquet` and `validation.parquet`. Each row should have a nonempty string in the `text` column. The trainer tokenizes each row separately with T5-base. Split your documents before conversion so that no document appears in both files.
-
-If you have `train.txt` and `validation.txt` with one example per line, run this Python snippet from the repository root. Skip it if your data is already in Parquet format.
-
-```python
-from pathlib import Path
-
-import pyarrow as pa
-import pyarrow.parquet as pq
-
-root = Path("data/local")
-root.mkdir(parents=True, exist_ok=False)
-for split in ("train", "validation"):
-    with open(f"{split}.txt", encoding="utf-8") as src:
-        rows = [line.strip() for line in src if line.strip()]
-    pq.write_table(pa.table({"text": rows}), root / f"{split}.parquet")
-```
-
-This two-step CPU example needs at least four training rows, one validation row and the tokenizer in `data/tokenizer/`. Set `--data` to the directory containing both files.
-
-```bash
-python train.py --corpus local --data data/local --device cpu \
-  --method cola --rank 16 --steps 2 --warmup-ratio 0 \
-  --batch-size 2 --gradient-accumulation 1 --max-length 64 \
-  --out runs/cola-local
-```
-
-To evaluate the saved model on the same split, run the following command.
-
-```bash
-python evaluate.py runs/cola-local/lrep-local-60m-cola-matched-tokens \
-  --tokenizer data/tokenizer --data data/local --device cpu
-```
-
-### Add a training method
-
-To tune a built-in method, pass its options directly to `train.py`. For example, `python train.py --method galore --rank 64 --lr 0.005 --show` previews the resolved settings.
-
-Training and individual throughput and memory tests share optimizer options. The table lists common choices. Use `--target-modules q_proj v_proj` to restrict a projection or factorization to those layers.
-
-| Method | Example options |
-| --- | --- |
-| Full-size | `--cycle-length`, `--restart-warmup-steps` (training schedule) |
-| SinkGD | `--sinkhorn-iters`, `--sink-lr-scale`, `--sinkgd-eps` |
-| GaLore, GoLore, Fira, APOLLO | `--rank`, `--proj-type`, `--projection-scale`, `--update-proj-gap` |
-| APOLLO | `--apollo-proj`, `--apollo-scale-type`, `--apollo-scale-front` |
-| Alice | `--rank`, `--alice-update-interval`, `--alice-leading-basis`, `--alice-beta3`, `--alice-alpha-scale`, `--alice-alpha-c`, `--alice-gamma`, `--alice-comp-beta`, `--alice-adam-beta2` |
-| ReLoRA | `--merge-interval`, `--lora-alpha`, `--dense-steps` (training warm start) |
-| Vanilla LR, LORO | `--init-type`, `--lora-alpha`, `--lora-dropout`, plus `--exact-interval` for LORO |
-| SLTrain | `--sparse-ratio`, `--random-subspace`, `--train-scaling` |
-| CoLA | `--cola-lr-act`, `--cola-only-lr-act` |
-
-For a new optimizer, create `para_eff_pt/methods/sgd.py`. This example uses `--beta1` as the momentum coefficient and keeps the existing model and learning-rate schedule.
-
-```python
-import torch
-
-from para_eff_pt.core.base_method import BaseMethod, register_method
-
-
-@register_method("sgd")
-class SGDMethod(BaseMethod):
-    def build_optimizer(self, param_groups, args):
-        return torch.optim.SGD(
-            param_groups,
-            lr=args.lr,
-            momentum=args.beta1,
-            weight_decay=args.weight_decay,
-        )
-```
-
-Add `sgd,` to the import list in [the methods package](para_eff_pt/methods/__init__.py) and `"sgd",` to the `METHODS` tuple in [lrep/protocol.py](lrep/protocol.py).
-
-Run the CPU example above with `--method sgd --lr 0.01 --beta1 0.9` in place of `--method cola --rank 16` and a fresh `--out runs/sgd-local`. Use `python benchmark.py throughput --method sgd --lr 0.01 --show` to preview an individual benchmark.
-
-For methods that change the model, override `wrap_model` in your [BaseMethod](para_eff_pt/core/base_method.py) subclass. Add new arguments in [lrep/options.py](lrep/options.py) and record any settings needed to rebuild the model in `options` and `resolve_metadata` in [lrep/checkpoints.py](lrep/checkpoints.py).
-
-## Measure efficiency
-
-Training profiles use real data and optimizer updates. The standalone GPU benchmarks use generated token IDs, independent of the training data.
-
-```bash
-python train.py --method galore --rank 64 --profile-only --out profiles/galore
-python summarize_flops.py profiles > costs.csv
-
-python benchmark.py throughput --size 350m --method fira --rank 128 \
-  --batch 8 --accumulation 4 --length 512 --out outputs/fira.json
-python benchmark.py memory --size 350m --method cola --checkpoint ac \
-  --batch 8 --length 512 --out outputs/cola-memory.json
-python benchmark.py serve --size 350m --method loro --batch 4 \
-  --path absorbed --out outputs/loro-serving.json
-python benchmark.py decode --size 350m --method loro --batch 4 \
-  --path direct --out outputs/loro-decode.json
-```
-
-Each `benchmark.py` command measures one configuration and saves one JSON file. For `throughput` and `memory`, use `--accumulation 1` to time a single microbatch per update or add `--short-window` for shorter timing blocks. For `serve` and `decode`, pass `--weights MODEL_DIR` to load a local checkpoint.
-
-## Load and evaluate
-
-The default training run saves its final model under `runs/train/`. For a separate model bundle, set `MODEL` to the directory containing `checkpoint.json` and `model.safetensors`.
-
-```bash
-MODEL=runs/train/lrep-60m-full-matched-tokens
-python -m lrep.checkpoints "$MODEL" --verify-only
-python evaluate.py "$MODEL" --tokenizer data/tokenizer --data data/fineweb --device cuda
-python generate.py "$MODEL" --tokenizer data/tokenizer --device cuda \
-  --text "The surface of the Moon" --tokens 32
-```
-
-For Python inference, import `load_checkpoint` from `lrep.checkpoints`. Model snapshots contain inference tensors. They omit optimizer state and the training data cursor.
-
-For `--task downstream --data data/downstream`, place the following files under `data/downstream/`.
-
-- [ARC-Challenge](https://huggingface.co/datasets/allenai/ai2_arc) at `ai2_arc/ARC-Challenge/test-00000-of-00001.parquet`
-- [HellaSwag](https://huggingface.co/datasets/Rowan/hellaswag) at `hellaswag/data/validation-00000-of-00001.parquet`
-- [LAMBADA](https://huggingface.co/datasets/EleutherAI/lambada_openai) at `lambada_openai/default/test/default.parquet`
-
-## Tests and credits
-
-Run `python -m unittest discover -s tests -v` on CPU. The tests exercise optimizer updates, distributed training, FLOP accounting, input partitions and model serialization with small fixtures. See [implementation credits and third-party notices](NOTICE.md).
-
-### Acknowledgement
-
-We thank Athanasios Glentis and coauthors for sharing [Memory Efficient Pretraining](https://github.com/OptimAI-Lab/Memory_Efficient_Pretraining), the codebase on which we built the LR-EPB training framework.
-
-We also thank the [CoLA](https://github.com/alvin-zyl/CoLA/tree/d2999e9b435c1bff9a1fb1dfdf820ac0b958cd1e/cola) authors for the CoLA-M activation checkpointing code and the [LORO](https://github.com/mzf666/LORO-main/blob/4da57b6a58217906f1750f0c8e5e892df66e260d/loro_torch/loro_optim.py) authors for the paired low-rank update.
+Thanks to [CoLA](https://github.com/alvin-zyl/CoLA) for the CoLA-M activation checkpointing code.
