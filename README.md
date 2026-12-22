@@ -88,15 +88,15 @@ Relative to Full-size · ↓ Reduced · = Unchanged · ≈ Small overhead · ∅
 
 ### Perplexity comparison
 
-**Table 2.** Validation perplexity on FineWeb-Edu at matched token counts and matched training FLOPs. **Bold** marks the lowest value in each column.
+Validation perplexity on FineWeb-Edu under matched-token and matched-FLOPs budgets, as reported in the paper. Lower is better.
 
 | Method | 60M<br>Tokens | 60M<br>FLOPs | 130M<br>Tokens | 130M<br>FLOPs | 350M<br>Tokens | 350M<br>FLOPs | 1B<br>Tokens | 1B<br>FLOPs |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| Full-size | **21.70** | **21.70** | **16.97** | 16.97 | 13.15 | 13.15 | 11.66 | 11.66 |
-| SinkGD | 22.62 | 22.95 | 17.14 | 16.80 | **12.54** | **12.62** | **10.08** | **10.08**‡ |
-| GaLore | 26.90 | 27.08 | 18.56 | 18.32 | 14.72 | 14.95 | 11.94 | 11.84 |
+| Full-size | **21.70** | **21.70** | **16.97** | 16.97 | 13.15 | 13.15 | 11.66 | — |
+| SinkGD | 22.62 | 22.95 | 17.14 | 16.80 | **12.54** | **12.62** | **10.08** | — |
+| GaLore | 26.90 | 27.08 | 18.56 | 18.32 | 14.72 | 14.95 | 11.94 | — |
 | GoLore | 25.57 | 25.42 | 18.63 | 18.21 | 15.05 | 15.53 | — | — |
-| Fira | 22.03 | 22.63 | 16.98 | **16.64** | 12.72 | 12.98 | 11.27 | 12.12 |
+| Fira | 22.03 | 22.63 | 16.98 | **16.64** | 12.72 | 12.98 | 11.27 | — |
 | Alice | 23.66 | 24.05 | 17.53 | 17.41 | 12.98 | 13.11 | 11.14 | — |
 | APOLLO | 23.44 | 23.66 | 17.57 | 17.16 | 12.96 | 13.03 | 11.59 | — |
 | ReLoRA | 24.46 | 24.52 | 19.58 | 19.44 | 15.96 | 16.08 | — | — |
@@ -105,7 +105,7 @@ Relative to Full-size · ↓ Reduced · = Unchanged · ≈ Small overhead · ∅
 | CoLA | 25.81 | 24.17 | 18.88 | 17.46 | 14.63 | 13.71 | 11.69 | 11.51 |
 | LORO | 24.50 | 24.56 | 22.81 | 18.09 | 17.03 | 13.71 | 11.54 | 10.33 |
 
-A dash indicates an unreported result. ‡ The 1B SinkGD run came within 0.1% of the FLOP budget, so both columns use the same run.
+A dash indicates an unreported result. At 1B, the paper reports only matched-token results for the two baselines and the four optimizer-state methods evaluated at this scale.
 
 Compressing optimizer states had little effect on peak memory when activations dominated. Throughput gains from weight factorization grew with model size in our measurements. At inference, [V/O absorption](benchmarks/README.md#vo-absorption) reduced the value cache and sped up decoding at large batch sizes.
 
