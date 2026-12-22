@@ -69,7 +69,9 @@ The two reference baselines are [full-rank AdamW](para_eff_pt/methods/full_rank.
 
 To [switch methods](para_eff_pt/methods/README.md#switch-methods), pass the lowercase name to `--method`. Use `vanilla` for Vanilla LR and `full` for AdamW. Omit `--rank` for both baselines.
 
-## Useful Result Summary from [*our ICLR 2027 paper*](https://openreview.net/forum?id=MFyJvvmUr8)
+## Useful Result Summary from [our ICLR paper](https://openreview.net/forum?id=MFyJvvmUr8)
+
+### Summary of low-rank pretraining methods
 
 | Where low rank enters | Weights | Gradients | Optimizer state | Activations | FLOPs/token | Checkpoint |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
@@ -83,6 +85,8 @@ Relative to Full-size · ↓ Reduced · = Unchanged · ≈ Small overhead · ∅
 
 ᵃ We extend CoLA-M’s [structure-aware activation checkpointing](benchmarks/README.md#activation-checkpointing) to Vanilla LR and LORO, reducing activation memory across all three fully factorized methods in LR-EPB.<br>
 ᵇ SLTrain increases FLOPs per token.
+
+### Perplexity comparison
 
 **Table 2.** Validation perplexity on FineWeb-Edu at matched token counts and matched training FLOPs. **Bold** marks the lowest value in each column.
 
