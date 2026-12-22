@@ -69,7 +69,7 @@ The two reference baselines are [full-rank AdamW](para_eff_pt/methods/full_rank.
 
 To [switch methods](para_eff_pt/methods/README.md#switch-methods), pass the lowercase name to `--method`. Use `vanilla` for Vanilla LR and `full` for AdamW. Omit `--rank` for both baselines.
 
-## Useful Result Summary from [our ICLR paper](https://openreview.net/forum?id=MFyJvvmUr8)
+## Useful Summary and Results from our ICLR paper
 
 ### Summary of low-rank pretraining methods
 
