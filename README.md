@@ -1,23 +1,25 @@
-# LR-EPB · Low-Rank Pretraining in PyTorch
+# LR-EPB · A Framework for Low-Rank Efficient Pretraining
 
-[*When Is Low-Rank Pretraining Actually Efficient? A Resource-Aware Benchmark*](https://openreview.net/forum?id=MFyJvvmUr8)
+**LR-EPB** is an open-source PyTorch framework for developing and benchmarking low-rank pretraining methods. It uses the evaluation protocol from our ICLR 2027 paper [*(When Is Low-Rank Pretraining Actually Efficient? A Resource-Aware Benchmark)*](https://openreview.net/forum?id=MFyJvvmUr8)
+to compare validation perplexity at **matched token** or **matched FLOP** budgets and measure both **training efficiency** and **inference efficiency**.
 
-**LR-EPB** is an open-source PyTorch framework for developing and benchmarking low-rank pretraining methods. It compares validation perplexity at matched token or FLOP budgets and measures both **training efficiency** and **inference efficiency**.
-
-LR-EPB includes **10 low-rank methods** and **2 baselines** for Llama models with 60M, 130M, 350M or 1B parameters. You can [extend a built-in method or add your own](#add-your-own-method) and train on FineWeb-Edu, C4 or [your own data](#train-on-your-own-data).
+LR-EPB includes **10 low-rank methods** and **2 reference baselines** for Llama models with 60M, 130M, 350M or 1B parameters. You can [extend a built-in method or add your own](#add-your-own-method) and train on FineWeb-Edu, C4 or [your own data](#train-on-your-own-data).
 
 ## 📖 Table of Contents
 
 - [Quick Start](#quick-start)
 - [Methods](#methods)
+- [Evaluation and Benchmarking](#benchmarking)
 - [Results](#results)
+- [Checkpoints](https://drive.google.com/drive/folders/1qbl6HWhLRpda7W-bG5m7HIxb61qhNjkC)
 - [Add your own method](#add-your-own-method)
-- [Train on your own data](#train-on-your-own-data)
-- [Tests and evaluation](#tests-and-evaluation)
 - [Citation](#citation)
-- [Acknowledgement](#acknowledgement)
 
 ## Quick Start
+
+### Install
+
+GPU training uses Linux and defaults to BF16. See the [installation guide](lrep/README.md#install) for CPU setup.
 
 ```bash
 git clone https://github.com/HKBU-KAI-Lab/LR-EPB.git
@@ -28,24 +30,46 @@ python -m pip install torch==2.8.0 --index-url https://download.pytorch.org/whl/
 python -m pip install -r requirements.txt
 ```
 
-Train a 60M Llama model with GaLore on FineWeb-Edu using one GPU.
+### Train a model
+
+Run [`train.py`](train.py) from the repository root. All methods use the same command format.
+
+```text
+python train.py --method METHOD --size SIZE --corpus CORPUS --out DIR
+                [--rank R] [--lr LR] [--steps N | --target-pflops F] [--show]
+```
+
+Choose a [method](#methods), a model size (`60m`, `130m`, `350m`, `1b`) and a [corpus](lrep/README.md#datasets) (`fineweb`, `c4`, `local`). Use a new output directory for each run. Append `--show` to preview the settings without data or a GPU.
+
+**Example.** Train a 60M Llama model with GaLore on FineWeb-Edu using one GPU. The initial download is about 303 GB.
 
 ```bash
 python download_data.py --corpus fineweb
-python train.py --corpus fineweb --method galore --size 60m --lr 0.01 --out runs/galore
+python train.py --method galore --size 60m --corpus fineweb \
+  --rank 128 --lr 0.01 --steps 10000 --out runs/galore
 ```
 
-For [C4 English](lrep/README.md#datasets), use `--corpus c4` in both commands.
+Read validation perplexity from `runs/galore/metrics.jsonl`. The [run directory](lrep/README.md#training-outputs) also contains the training configuration, FLOP estimates and final checkpoint.
+
+### Train on your own data
+
+Use `--corpus local --data DIR` with `train.parquet` and `validation.parquet` in `DIR`. Each file needs a `text` column. See the [custom data guide](lrep/README.md#custom-data) for tokenizer setup and file preparation.
 
 ## Methods
 
-We group the ten methods by where they use low rank.
+We implemented **10 existing low-rank pretraining methods** in LR-EPB using a common data pipeline, trainer and evaluation protocol. The [three method families](para_eff_pt/methods/README.md#where-low-rank-enters) differ in which tensors they compress and how that affects memory and computation.
 
-- **Model weights** — Vanilla LR, [SLTrain](https://github.com/andyjm3/SLTrain), [CoLA](https://github.com/alvin-zyl/CoLA), [LORO](https://github.com/mzf666/LORO-main)
-- **Weight updates** — [ReLoRA](https://github.com/Guitaricet/relora)
-- **Optimizer state** — [GaLore](https://github.com/jiaweizzhao/GaLore), [GoLore](https://github.com/pkumelon/Golore), [Fira](https://github.com/xichen-fy/Fira), [Alice](https://arxiv.org/abs/2502.07752), [APOLLO](https://github.com/zhuhanqing/APOLLO)
+| Low-rank component | Implementations | Effect on training |
+| --- | --- | --- |
+| Model weights | [Vanilla LR](para_eff_pt/methods/lorafa.py), [SLTrain](para_eff_pt/methods/sltrain.py), [CoLA](para_eff_pt/methods/cola.py), [LORO](para_eff_pt/methods/loro.py) | Factorization reduces storage for weights, gradients and optimizer states. Fully factorized layers can also reduce FLOPs per token. |
+| Weight updates | [ReLoRA](para_eff_pt/methods/relora.py) | Low-rank updates reduce gradient and optimizer storage during adapter training. The base weights stay dense. |
+| Optimizer states | [GaLore](para_eff_pt/methods/galore.py), [GoLore](para_eff_pt/methods/golore.py), [Fira](para_eff_pt/methods/fira.py), [Alice](para_eff_pt/methods/alice.py), [APOLLO](para_eff_pt/methods/apollo.py) | The optimizer stores statistics in a smaller subspace. Weights and gradients stay dense. |
 
-**Baselines** — Full-size (AdamW), [SinkGD](https://proceedings.neurips.cc/paper_files/paper/2025/hash/3d6235707dbc91acda049a0ccd641a7e-Abstract-Conference.html)
+The two reference baselines are [full-rank AdamW](para_eff_pt/methods/full_rank.py) and [SinkGD](para_eff_pt/methods/sinkgd.py).
+
+To [switch methods](para_eff_pt/methods/README.md#switch-methods), pass the lowercase name to `--method`. Use `vanilla` for Vanilla LR and `full` for AdamW. Omit `--rank` for both baselines.
+
+## Useful Result Summary from [*our ICLR 2027 paper*](https://openreview.net/forum?id=MFyJvvmUr8)
 
 | Where low rank enters | Weights | Gradients | Optimizer state | Activations | FLOPs/token | Checkpoint |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
@@ -59,8 +83,6 @@ Relative to Full-size · ↓ Reduced · = Unchanged · ≈ Small overhead · ∅
 
 ᵃ We extend CoLA-M’s [structure-aware activation checkpointing](benchmarks/README.md#activation-checkpointing) to Vanilla LR and LORO, reducing activation memory across all three fully factorized methods in LR-EPB.<br>
 ᵇ SLTrain increases FLOPs per token.
-
-## Results
 
 **Table 2.** Validation perplexity on FineWeb-Edu at matched token counts and matched training FLOPs. **Bold** marks the lowest value in each column.
 
@@ -81,26 +103,28 @@ Relative to Full-size · ↓ Reduced · = Unchanged · ≈ Small overhead · ∅
 
 A dash indicates an unreported result. ‡ The 1B SinkGD run came within 0.1% of the FLOP budget, so both columns use the same run.
 
-Our model checkpoints are available at [LR-EPB checkpoints](https://drive.google.com/drive/folders/1qbl6HWhLRpda7W-bG5m7HIxb61qhNjkC).
+Compressing optimizer states had little effect on peak memory when activations dominated. Throughput gains from weight factorization grew with model size in our measurements. At inference, [V/O absorption](benchmarks/README.md#vo-absorption) reduced the value cache and sped up decoding at large batch sizes.
+
+[Download checkpoints](https://drive.google.com/drive/folders/1qbl6HWhLRpda7W-bG5m7HIxb61qhNjkC) · [Reproduce the budget comparison](lrep/README.md#compare-token-and-flop-budgets) · [Run the tests](benchmarks/README.md#tests)
 
 ## Add your own method
 
-The [method guide](para_eff_pt/methods/README.md#add-your-own-method) uses Vanilla LR, ReLoRA and GaLore to show how to implement and benchmark a new method.
+To implement a new low-rank pretraining method, extend [`BaseMethod`](para_eff_pt/core/base_method.py) or one of the implementations above. You can change how the model represents weights, projects gradients or applies updates while reusing the training loop and evaluation tools.
 
-## Train on your own data
+Once you [register your method](para_eff_pt/methods/README.md#register-a-method), you can select it with `--method` in both `train.py` and `benchmark.py`. The [implementation guide](para_eff_pt/methods/README.md#add-your-own-method) covers all three method families, checkpoint loading and [comparison with a baseline](para_eff_pt/methods/README.md#compare-your-variant-with-the-original).
 
-Follow the [custom data guide](lrep/README.md#custom-data) to prepare your training and validation sets and run a small experiment.
+## Benchmarking
 
-## Tests and evaluation
+Choose a [training budget](lrep/README.md#training-budgets) based on what you want to hold fixed across methods.
 
-The [evaluation guide](benchmarks/README.md) covers validation perplexity, zero-shot accuracy and the cost of training and inference.
+- **To match tokens**, keep `--steps`, global batch size and sequence length fixed. Each method sees the same number of token positions.
+- **To match FLOPs**, set `--target-pflops` to the same value for each method. The number of updates can vary with the cost per update.
 
-- **Training efficiency** — We measure training FLOPs, throughput and peak GPU memory.
-- **Inference efficiency** — We measure time to first token and study how [V/O absorption](benchmarks/README.md#vo-absorption) affects decoding latency, KV cache size and peak memory during generation.
+[`evaluate.py`](benchmarks/README.md#checkpoints) measures validation perplexity and zero-shot accuracy. [`benchmark.py`](benchmarks/README.md) measures training throughput, peak GPU memory, and inference costs including time to first token, decoding latency and KV cache size.
 
 ## Citation
 
-If you find LR-EPB useful for your research, please cite our ICLR 2027 paper.
+If you find LR-EPB useful for your research, please cite [our ICLR paper](https://openreview.net/forum?id=MFyJvvmUr8).
 
 ```bibtex
 @inproceedings{yuan2027when,
@@ -112,6 +136,7 @@ If you find LR-EPB useful for your research, please cite our ICLR 2027 paper.
 }
 ```
 
-## Acknowledgement
+## Acknowledgments
 
-Thanks to [CoLA](https://github.com/alvin-zyl/CoLA) for the CoLA-M activation checkpointing code.
+We thank the authors of the [original implementations](NOTICE.md) for sharing their code.
+
