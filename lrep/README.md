@@ -2,7 +2,7 @@
 
 [LR-EPB](../README.md) · [Install](#install) · [Datasets](#datasets) · [Training budgets](#training-budgets) · [Outputs](#training-outputs) · [Custom data](#custom-data) · [Tests and evaluation](../benchmarks/README.md)
 
-Run the commands from the repository root.
+Run the commands from the repository root. Use [`train.py`](../train.py) for a single process or launch it with [`torchrun`](#compare-token-and-flop-budgets) for distributed training. Both accept the same model, method and data options.
 
 ## Install
 
@@ -19,7 +19,7 @@ If you already have a compatible PyTorch 2.8.0 installation, install the remaini
 
 ## Datasets
 
-Run one of the following commands. [download_data.py](../download_data.py) fetches the [T5-base tokenizer](https://huggingface.co/google-t5/t5-base) for every corpus. For FineWeb-Edu and C4, it also downloads the shards listed below.
+Choose **one** download based on the sizes below. [download_data.py](../download_data.py) fetches the [T5-base tokenizer](https://huggingface.co/google-t5/t5-base) for every corpus. For FineWeb-Edu and C4, it also downloads the shards listed below.
 
 ```bash
 python download_data.py --corpus fineweb
@@ -39,13 +39,14 @@ The [loader](data.py) separates the splits before shuffling, streams the `text` 
 
 ## Training budgets
 
-With FineWeb-Edu in place, this trains a 60M Full-size model on one GPU and saves it under `runs/train/`.
+For each comparison, use the same validation split and tokenizer. Set one stopping rule for each run.
 
-```bash
-python train.py
-```
+| Question | Stopping rule | What to keep fixed |
+| --- | --- | --- |
+| How well does each method learn from the same data? | `--steps N` selects a token budget. | Update count, global batch size, sequence length, data order and validation split |
+| How well does each method use the same compute? | `--target-pflops F` selects a FLOP budget. | Total training FLOPs and validation split. The number of updates can change. |
 
-Choose a fresh `--out` directory for each run. Set `--size` to `60m`, `130m`, `350m` or `1b` and choose a [method](../para_eff_pt/methods/README.md#choose-a-method).
+The default configuration is a 60M Llama model with full-rank AdamW on FineWeb-Edu. You can change `--size` to `60m`, `130m`, `350m` or `1b`. The defaults below apply at all sizes. Choose a fresh `--out` directory for each run.
 
 | Option | Command-line default |
 | --- | --- |
@@ -56,6 +57,7 @@ Choose a fresh `--out` directory for each run. Set `--size` to `60m`, `130m`, `3
 | `--steps` | 10,000 updates in token mode |
 | `--target-pflops` | 1,000 PFLOPs with `--budget flops` |
 | `--profile-updates` | First 500 updates per training phase |
+
 
 ### Compare token and FLOP budgets
 
