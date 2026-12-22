@@ -2,7 +2,17 @@
 
 [LR-EPB](../README.md) · [Checkpoints](#checkpoints) · [Zero-shot evaluation](#zero-shot-evaluation) · [Efficiency](#efficiency) · [Tests](#tests)
 
-Run these commands from the repository root after [installation](../lrep/README.md#install).
+Run commands from the repository root after [installation](../lrep/README.md#install). Choose the tool based on the quantity you want to measure.
+
+| Measurement | Command | Inputs |
+| --- | --- | --- |
+| [Validation perplexity](#checkpoints) and [zero-shot accuracy](#zero-shot-evaluation) | `evaluate.py` | Checkpoint, tokenizer and evaluation data |
+| [Training FLOPs](#training-flops) | `train.py --profile-only` | Training data, tokenizer and training configuration |
+| [Throughput](#throughput) and [GPU memory](#memory) | `benchmark.py throughput` or `memory` | Model, method and workload settings |
+| [Generation latency and KV cache size](#inference) | `benchmark.py serve` or `decode` | Model and workload settings, optional checkpoint |
+
+For quality comparisons, use [matched token or FLOP budgets](../lrep/README.md#training-budgets). For speed and memory comparisons, hold the hardware, model size, attention backend and workload fixed across methods.
+
 
 ## Checkpoints
 
