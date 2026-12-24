@@ -1,6 +1,6 @@
 # LR-EPB · A Framework for Low-Rank Efficient Pretraining
 
-**LR-EPB** is an open-source PyTorch framework for developing and benchmarking low-rank pretraining methods. It uses the evaluation protocol from our ICLR 2027 paper [*(When Is Low-Rank Pretraining Actually Efficient? A Resource-Aware Benchmark)*](https://openreview.net/forum?id=MFyJvvmUr8)
+**LR-EPB** is an open-source PyTorch framework for developing and benchmarking low-rank pretraining methods. It uses the evaluation protocol from our ICLR 2027 paper [*(When Is Low-Rank Pretraining Actually Efficient? A Resource-Aware Benchmark)*](assets/LR-EPB.pdf)
 to compare validation perplexity at **matched token** or **matched FLOP** budgets and measure both **training efficiency** and **inference efficiency**.
 
 LR-EPB includes **10 low-rank methods** and **2 reference baselines** for Llama models with 60M, 130M, 350M or 1B parameters. You can [extend a built-in method or add your own](#add-your-own-method) and train on FineWeb-Edu, C4 or [your own data](#train-on-your-own-data).
@@ -128,7 +128,7 @@ Choose a [training budget](lrep/README.md#training-budgets) based on what you wa
 
 ## Citation
 
-If you find LR-EPB useful for your research, please cite [our ICLR paper](https://openreview.net/forum?id=MFyJvvmUr8).
+If you find LR-EPB useful for your research, please cite [our ICLR paper](assets/LR-EPB.pdf).
 
 ```bibtex
 @inproceedings{yuan2027when,
