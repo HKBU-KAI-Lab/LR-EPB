@@ -103,7 +103,7 @@ Validation perplexity on FineWeb-Edu under matched-token and matched-FLOPs budge
 | Vanilla LR | 31.09 | 29.18 | 22.42 | 21.81 | 21.02 | 17.99 | 16.33 | 16.23 |
 | SLTrain | 24.40 | 30.17 | 19.62 | 19.75 | 15.26 | 18.69 | — | — |
 | CoLA | 25.81 | 24.17 | 18.88 | 17.46 | 14.63 | 13.71 | 11.69 | 11.51 |
-| LORO | 24.50 | 24.56 | 22.81 | 18.09 | 17.03 | 13.71 | 11.54 | 10.33 |
+| LORO | 24.50 | 24.56 | 22.81 | 18.09 | 14.24 | 13.71 | 11.54 | 10.33 |
 
 A dash indicates an unreported result. At 1B, the paper reports only matched-token results for the two baselines and the four optimizer-state methods evaluated at this scale.
 
